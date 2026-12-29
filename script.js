@@ -16,17 +16,17 @@
   }
 
   /* ---- parallax ---- */
-  const hero = $('.hero'), team = $('.team');
+  const hero = $('.hero');
   const layers = Object.fromEntries($$('[data-hero]').map(el => [el.dataset.hero, el]));
   const ends = Object.fromEntries($$('[data-end]').map(el => [el.dataset.end, el]));
   const start = $('.start'), sketch = $('.start .big'), sketchInk = $('.start .ink'), steps = $$('.step');
-  const belt = $('.belt'), land = $('.land'), services = $('.services');
+  const land = $('.land'), team = $('.team');
   const flights = $$('.flight').map(svg => {
     const path = $('.dash', svg);
     return { trail: $('.trail', svg), plane: $('.plane', svg), path, len: path.getTotalLength() };
   });
   flights.forEach(f => { f.trail.style.strokeDasharray = '1 1.2'; });
-  let vh, vw, floats, y = scrollY, mx = 0, tx = 0, running = false, step = -1;
+  let vh, vw, y = scrollY, mx = 0, tx = 0, running = false, step = -1;
   const pos = {};
 
   // Read sizes once per resize, so scrolling never forces layout.
@@ -35,14 +35,9 @@
     const top = el => { let t = 0; while (el) { t += el.offsetTop; el = el.offsetParent; } return t; };
     pos.hero = hero.offsetHeight;
     pos.walk = vh * .6 + pos.hero * .5; // how far you scroll while the hero parts
-    for (const [k, el] of Object.entries({ start, belt, land, services })) pos[k] = { top: top(el), h: el.offsetHeight };
-    pos.beltW = belt.firstElementChild.offsetWidth;
-    floats = $$('[data-speed]').map(el => ({ el, mid: top(el.parentElement) + el.offsetHeight / 2, s: +el.dataset.speed }));
+    for (const [k, el] of Object.entries({ start, land, team })) pos[k] = { top: top(el), h: el.offsetHeight };
   };
-  const through = (b, from = 1, to = 0) => clamp((y - (b.top - vh * from)) / (b.h + vh * (from - to)));
-
   const paint = () => {
-    const small = vw < 761;
     // Hero: trees and mountain part as you walk between them
     const p = clamp(y / pos.walk);
     const out = Math.pow(p, 1.5); // slow to start, so you see them part
@@ -57,14 +52,9 @@
       layers.copy.style.transform = `translate3d(${mx * -6}px,${-p * pos.hero * .22}px,0) scale(${1 - p * .1})`;
       layers.copy.style.opacity = clamp(1.3 - p * 2.4);
     }
-    // Cards and drawings drift at their own speeds
-    for (const f of floats) {
-      const d = f.mid - (y + vh / 2);
-      if (Math.abs(d) < vh * 1.2) f.el.style.transform = `translate3d(0,${(d * f.s * (small ? .35 : 1)).toFixed(1)}px,0)`;
-    }
     // Paper planes trace the dashed lines
     flights.forEach((f, i) => {
-      const t = i ? clamp((y - pos.services.top - pos.services.h + vh * 1.15) / (vh * .95)) : clamp((y - pos.services.top + vh * .85) / (vh * .95));
+      const t = i ? clamp((y - pos.team.top - pos.team.h + vh * 1.15) / (vh * .95)) : clamp((y - pos.team.top + vh * .85) / (vh * .95));
       f.trail.style.strokeDashoffset = 1 - t;
       const at = t * f.len, a = f.path.getPointAtLength(at), b = f.path.getPointAtLength(Math.min(f.len, at + 2)), c = f.path.getPointAtLength(Math.max(0, at - 2));
       f.plane.setAttribute('transform', `translate(${a.x} ${a.y}) rotate(${Math.atan2(b.y - c.y, b.x - c.x) * 180 / Math.PI})`);
@@ -77,8 +67,6 @@
     sketch.classList.toggle('scrub', pinned);
     const at = pinned ? clamp((y - s.top + vh * .55) / (s.h - vh * .75)) : 0;
     sketchInk.style.maskPosition = sketchInk.style.webkitMaskPosition = pinned ? `${100 - at * 100}% 0` : '';
-    // Topics drift sideways
-    belt.style.transform = `translate3d(${-through(pos.belt) * Math.min(pos.beltW * .6, 1100)}px,0,0)`;
     // Closing hills rise into place
     const e = 1 - clamp((y + vh - pos.land.top) / (pos.land.h + vh * .35));
     ends.sun.style.transform = `translate3d(0,${e * 150}px,0)`;
@@ -107,29 +95,59 @@
     }
   }
 
-  /* ---- carousels ---- */
-  const box = $('.mailbox');
-  box.addEventListener('animationend', e => { if (e.animationName === 'post') box.classList.remove('send'); });
-  const go = (list, dir) => {
-    const items = [...list.children], w = items[1].offsetLeft - items[0].offsetLeft;
-    const now = Math.round(list.scrollLeft / w), next = (now + dir + items.length) % items.length;
-    list.scrollTo({ left: next * w, behavior: calm.matches ? 'auto' : 'smooth' });
-    if (list.id === 'qs') { box.classList.remove('send'); void box.offsetWidth; box.classList.add('send'); }
+  /* ---- one path: pick a need, see who can help, request a session ---- */
+  const cards = $$('.card'), list = $('#cards'), topicBox = $('#r-topic'), whoBox = $('#r-who');
+  const label = t => $(`#r-topic option[value="${t}"]`).textContent;
+  const pickTopic = t => {
+    const who = cards.filter(c => !t || c.dataset.topics.split(' ').includes(t));
+    cards.forEach(c => { c.hidden = !who.includes(c); });
+    list.scrollLeft = 0;
+    $$('.need').forEach(a => { a.dataset.topic === t ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); });
+    $('#showing').textContent = t ? `Showing the ${who.length} therapists who can help with ${label(t)}.` : 'Showing everyone on the team.';
+    $('#change').textContent = t ? 'Change what you need help with' : 'Choose what you need help with';
+    topicBox.value = t;
+    // A therapist who no longer matches should not stay selected
+    if (whoBox.value && !who.some(c => $('[data-person]', c).dataset.person === whoBox.value)) whoBox.value = '';
+    summary();
   };
-  $$('.arrows button').forEach(b => b.addEventListener('click', () => go(document.getElementById(b.dataset.for), +b.dataset.dir)));
-  $$('#qs,#cards').forEach(list => list.addEventListener('keydown', e => {
-    const dir = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (dir && list.scrollWidth > list.clientWidth) { e.preventDefault(); go(list, dir); }
-  }));
+  const summary = () => {
+    const t = topicBox.value, w = whoBox.value;
+    $('#picked').textContent = t || w ? `${t ? label(t) : 'A session'} with ${w || 'any therapist'}. Add your name and you’re done.` : 'Check your choices, add your name, and you’re done.';
+  };
+  document.addEventListener('click', e => {
+    const need = e.target.closest('[data-topic]'), person = e.target.closest('[data-person]');
+    if (need) pickTopic(need.dataset.topic);
+    if (person) { whoBox.value = person.dataset.person; summary(); }
+  });
+  topicBox.addEventListener('change', () => pickTopic(topicBox.value));
+  whoBox.addEventListener('change', summary);
+  pickTopic(topicBox.value); // keeps the page in step if the browser restored the form
 
-  /* ---- menu and contact form ---- */
+  /* ---- therapist cards slide sideways on phones ---- */
+  const go = dir => {
+    const items = cards.filter(c => !c.hidden);
+    if (items.length < 2) return;
+    const w = items[1].offsetLeft - items[0].offsetLeft, now = Math.round(list.scrollLeft / w);
+    list.scrollTo({ left: (now + dir + items.length) % items.length * w, behavior: calm.matches ? 'auto' : 'smooth' });
+  };
+  $$('.arrows button').forEach(b => b.addEventListener('click', () => go(+b.dataset.dir)));
+  list.addEventListener('keydown', e => {
+    const dir = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (dir && list.scrollWidth > list.clientWidth) { e.preventDefault(); go(dir); }
+  });
+
+  /* ---- menu and request form ---- */
   const menu = $('.menu');
   menu.addEventListener('click', e => { if (e.target.closest('a')) menu.open = false; });
   addEventListener('keydown', e => { if (e.key === 'Escape' && menu.open) { menu.open = false; $('summary', menu).focus(); } });
-  $('#contact-form').addEventListener('submit', e => {
+  const box = $('.mailbox');
+  box.addEventListener('animationend', e => { if (e.animationName === 'post') box.classList.remove('send'); });
+  $('#request-form').addEventListener('submit', e => {
     e.preventDefault();
-    const data = new FormData(e.target);
-    location.href = 'mailto:Tmianelle@gmail.com?subject=' + encodeURIComponent('Website inquiry from ' + data.get('name')) + '&body=' + encodeURIComponent(data.get('message'));
+    const d = new FormData(e.target);
+    const body = [`Name: ${d.get('name')}`, `Help with: ${label(d.get('topic'))}`, `Therapist: ${d.get('who') || 'No preference'}`, d.get('time') && `Times that suit me: ${d.get('time')}`].filter(Boolean).join('\r\n');
+    location.href = 'mailto:Tmianelle@gmail.com?subject=' + encodeURIComponent('TheraCare session request from ' + d.get('name')) + '&body=' + encodeURIComponent(body);
     $('#form-note').textContent = 'Your email app should open now. Nothing is sent until you press send there. If it did not open, write to Tmianelle@gmail.com.';
+    box.classList.add('send');
   });
 }
