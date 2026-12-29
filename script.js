@@ -9,10 +9,6 @@
   /* ---- things that play once when they come into view ---- */
   if (!calm.matches && 'IntersectionObserver' in window) {
     root.classList.add('js');
-    $$('.draw').forEach(d => {
-      const parts = $$('.l,.f', d);
-      parts.forEach((p, i) => p.style.setProperty('--d', Math.round(120 + i / parts.length * 900) + 'ms'));
-    });
     const seen = new IntersectionObserver(list => list.forEach(e => {
       if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); }
     }), { threshold: 0.2 });
@@ -23,7 +19,7 @@
   const hero = $('.hero'), team = $('.team');
   const layers = Object.fromEntries($$('[data-hero]').map(el => [el.dataset.hero, el]));
   const ends = Object.fromEntries($$('[data-end]').map(el => [el.dataset.end, el]));
-  const start = $('.start'), scope = $('.scope'), steps = $$('.step');
+  const start = $('.start'), sketch = $('.start .big'), sketchInk = $('.start .ink'), steps = $$('.step');
   const belt = $('.belt'), land = $('.land'), services = $('.services');
   const flights = $$('.flight').map(svg => {
     const path = $('.dash', svg);
@@ -73,11 +69,14 @@
       const at = t * f.len, a = f.path.getPointAtLength(at), b = f.path.getPointAtLength(Math.min(f.len, at + 2)), c = f.path.getPointAtLength(Math.max(0, at - 2));
       f.plane.setAttribute('transform', `translate(${a.x} ${a.y}) rotate(${Math.atan2(b.y - c.y, b.x - c.x) * 180 / Math.PI})`);
     });
-    // Steps: the telescope slides open as each one lights up
+    // Steps: the picture inks itself in as each one lights up
     const s = pos.start, pinned = s.h > vh * 1.5;
     const q = pinned ? clamp((y - s.top + 72) / (s.h - vh)) : clamp((y - s.top + vh * .45) / (s.h * .75));
     const n = Math.min(2, Math.floor(q * 3));
-    if (n !== step) { step = n; scope.dataset.step = n; steps.forEach((el, i) => el.classList.toggle('on', i === n)); }
+    if (n !== step) { step = n; steps.forEach((el, i) => el.classList.toggle('on', i === n)); }
+    sketch.classList.toggle('scrub', pinned);
+    const at = pinned ? clamp((y - s.top + vh * .55) / (s.h - vh * .75)) : 0;
+    sketchInk.style.maskPosition = sketchInk.style.webkitMaskPosition = pinned ? `${100 - at * 100}% 0` : '';
     // Topics drift sideways
     belt.style.transform = `translate3d(${-through(pos.belt) * Math.min(pos.beltW * .6, 1100)}px,0,0)`;
     // Closing hills rise into place
